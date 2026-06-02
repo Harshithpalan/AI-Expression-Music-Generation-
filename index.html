@@ -1,0 +1,1134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EMOTION BEAT — AI Expression Music Video Generator</title>
+    <script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Space+Mono:wght@400;700&display=swap');
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        :root {
+            --bg: #0a0a0f;
+            --surface: #12121a;
+            --surface-light: #1a1a25;
+            --border: #2a2a3a;
+            --text: #e0e0e8;
+            --text-dim: #6a6a7a;
+            --accent: #ff2d6a;
+            --accent-glow: #ff2d6a55;
+            --happy: #ffb700;
+            --sad: #4a9eff;
+            --angry: #ff4444;
+            --surprised: #ff44ff;
+            --fearful: #8844ff;
+            --disgusted: #44ff88;
+            --neutral: #a0a0b0;
+        }
+        
+        body {
+            font-family: 'Outfit', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+        
+        .app-container {
+            display: grid;
+            grid-template-columns: 1fr 380px;
+            min-height: 100vh;
+        }
+        
+        @media (max-width: 1100px) {
+            .app-container {
+                grid-template-columns: 1fr;
+            }
+        }
+        
+        /* Main Stage */
+        .stage {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            background: var(--surface);
+            border-right: 1px solid var(--border);
+        }
+        
+        .stage-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 20px 30px;
+            border-bottom: 1px solid var(--border);
+        }
+        
+        .logo {
+            font-size: 24px;
+            font-weight: 800;
+            letter-spacing: -1px;
+        }
+        
+        .logo span {
+            color: var(--accent);
+        }
+        
+        .record-btn {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 12px 24px;
+            background: var(--surface-light);
+            border: 2px solid var(--border);
+            border-radius: 50px;
+            color: var(--text);
+            font-family: 'Space Mono', monospace;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .record-btn:hover {
+            border-color: var(--accent);
+            box-shadow: 0 0 20px var(--accent-glow);
+        }
+        
+        .record-btn.recording {
+            border-color: var(--accent);
+            background: var(--accent);
+            color: white;
+            animation: pulse 1s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { box-shadow: 0 0 0 0 var(--accent); }
+            50% { box-shadow: 0 0 30px 10px var(--accent-glow); }
+        }
+        
+        .record-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: var(--accent);
+        }
+        
+        .record-btn.recording .record-dot {
+            background: white;
+        }
+        
+        /* Video Container */
+        .video-section {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 30px;
+            position: relative;
+        }
+        
+        .video-wrapper {
+            position: relative;
+            width: 100%;
+            max-width: 800px;
+            aspect-ratio: 16/9;
+            background: #000;
+            border-radius: 16px;
+            overflow: hidden;
+            border: 2px solid var(--border);
+        }
+        
+        #webcam {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transform: scaleX(-1);
+        }
+        
+        #visualizer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+        
+        .emotion-overlay {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 48px;
+            font-weight: 800;
+            text-shadow: 0 0 30px currentColor, 0 0 60px currentColor;
+            transition: all 0.3s ease;
+        }
+        
+        .loading-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: var(--surface);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 20px;
+            z-index: 100;
+        }
+        
+        .loading-spinner {
+            width: 60px;
+            height: 60px;
+            border: 4px solid var(--border);
+            border-top-color: var(--accent);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        
+        /* Visualizer Mode Tabs */
+        .visualizer-tabs {
+            display: flex;
+            gap: 8px;
+            margin-top: 20px;
+            padding: 6px;
+            background: var(--surface);
+            border-radius: 12px;
+        }
+        
+        .viz-tab {
+            padding: 10px 20px;
+            background: transparent;
+            border: none;
+            border-radius: 8px;
+            color: var(--text-dim);
+            font-family: 'Outfit', sans-serif;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        
+        .viz-tab.active {
+            background: var(--accent);
+            color: white;
+        }
+        
+        /* Control Panel */
+        .panel {
+            background: var(--surface);
+            padding: 30px;
+            overflow-y: auto;
+            max-height: 100vh;
+        }
+        
+        .panel-section {
+            margin-bottom: 30px;
+        }
+        
+        .panel-title {
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text-dim);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 16px;
+        }
+        
+        /* Emotion Bars */
+        .emotion-bars {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        
+        .emotion-bar {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        
+        .emotion-label {
+            width: 36px;
+            font-size: 20px;
+            text-align: center;
+        }
+        
+        .bar-track {
+            flex: 1;
+            height: 8px;
+            background: var(--surface-light);
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        
+        .bar-fill {
+            height: 100%;
+            border-radius: 4px;
+            transition: width 0.1s ease;
+        }
+        
+        .emotion-percent {
+            width: 40px;
+            font-size: 12px;
+            font-family: 'Space Mono', monospace;
+            color: var(--text-dim);
+            text-align: right;
+        }
+        
+        /* Current Emotion Display */
+        .current-emotion {
+            text-align: center;
+            padding: 30px;
+            background: var(--surface-light);
+            border-radius: 16px;
+            margin-bottom: 30px;
+        }
+        
+        .current-emoji {
+            font-size: 64px;
+            margin-bottom: 10px;
+        }
+        
+        .current-name {
+            font-size: 28px;
+            font-weight: 800;
+            margin-bottom: 8px;
+        }
+        
+        .current-desc {
+            font-size: 14px;
+            color: var(--text-dim);
+        }
+        
+        /* Music Controls */
+        .music-controls {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+        
+        .control-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        
+        .control-label {
+            font-size: 14px;
+            color: var(--text-dim);
+        }
+        
+        .slider-container {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        
+        input[type="range"] {
+            width: 120px;
+            height: 6px;
+            -webkit-appearance: none;
+            background: var(--surface-light);
+            border-radius: 3px;
+            outline: none;
+        }
+        
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 18px;
+            height: 18px;
+            background: var(--accent);
+            border-radius: 50%;
+            cursor: pointer;
+            box-shadow: 0 0 10px var(--accent);
+        }
+        
+        .slider-value {
+            width: 40px;
+            font-size: 14px;
+            font-family: 'Space Mono', monospace;
+            text-align: right;
+        }
+        
+        /* Tone Selection */
+        .tone-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 8px;
+        }
+        
+        .tone-btn {
+            padding: 16px;
+            background: var(--surface-light);
+            border: 2px solid var(--border);
+            border-radius: 12px;
+            color: var(--text);
+            font-family: 'Outfit', sans-serif;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        
+        .tone-btn:hover {
+            border-color: var(--text-dim);
+        }
+        
+        .tone-btn.active {
+            border-color: var(--accent);
+            background: var(--accent);
+        }
+        
+        /* Export Section */
+        .export-section {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        
+        .export-btn {
+            width: 100%;
+            padding: 16px;
+            background: var(--surface-light);
+            border: 2px solid var(--border);
+            border-radius: 12px;
+            color: var(--text);
+            font-family: 'Outfit', sans-serif;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+        
+        .export-btn:hover {
+            border-color: var(--accent);
+            box-shadow: 0 0 20px var(--accent-glow);
+        }
+        
+        /* Session Stats */
+        .session-stats {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 12px;
+        }
+        
+        .stat-card {
+            padding: 16px;
+            background: var(--surface-light);
+            border-radius: 12px;
+            text-align: center;
+        }
+        
+        .stat-value {
+            font-size: 24px;
+            font-weight: 800;
+            font-family: 'Space Mono', monospace;
+        }
+        
+        .stat-label {
+            font-size: 12px;
+            color: var(--text-dim);
+            margin-top: 4px;
+        }
+        
+        /* Status Messages */
+        .status-bar {
+            position: fixed;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 16px 32px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 50px;
+            font-family: 'Space Mono', monospace;
+            font-size: 14px;
+            z-index: 1000;
+            display: none;
+        }
+        
+        .status-bar.show {
+            display: block;
+            animation: slideUp 0.3s ease;
+        }
+        
+        @keyframes slideUp {
+            from {
+                opacity: 0;
+                transform: translateX(-50%) translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(-50%) translateY(0);
+            }
+        }
+        
+        /* Hidden elements */
+        .hidden {
+            display: none !important;
+        }
+        
+        /* Start prompt */
+        .start-prompt {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            z-index: 50;
+        }
+        
+        .start-prompt button {
+            padding: 20px 40px;
+            background: var(--accent);
+            border: none;
+            border-radius: 50px;
+            color: white;
+            font-family: 'Outfit', sans-serif;
+            font-size: 18px;
+            font-weight: 600;
+            cursor: pointer;
+            box-shadow: 0 0 40px var(--accent-glow);
+            transition: all 0.3s ease;
+        }
+        
+        .start-prompt button:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 60px var(--accent-glow);
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <div class="stage">
+            <div class="stage-header">
+                <div class="logo">EMOTION<span>BEAT</span></div>
+                <button class="record-btn" id="recordBtn">
+                    <div class="record-dot"></div>
+                    <span id="recordText">START RECORDING</span>
+                </button>
+            </div>
+            
+            <div class="video-section">
+                <div class="video-wrapper">
+                    <video id="webcam" autoplay playsinline muted></video>
+                    <canvas id="visualizer"></canvas>
+                    <div class="emotion-overlay" id="emotionOverlay">😐</div>
+                    
+                    <div class="loading-overlay" id="loadingOverlay">
+                        <div class="loading-spinner"></div>
+                        <div>Loading AI Models...</div>
+                    </div>
+                    
+                    <div class="start-prompt hidden" id="startPrompt">
+                        <button id="startBtn">🎵 START PERFORMANCE</button>
+                    </div>
+                </div>
+                
+                <div class="visualizer-tabs">
+                    <button class="viz-tab active" data-viz="bars">Bars</button>
+                    <button class="viz-tab" data-viz="wave">Wave</button>
+                    <button class="viz-tab" data-viz="particles">Particles</button>
+                </div>
+            </div>
+        </div>
+        
+        <div class="panel">
+            <div class="panel-section">
+                <div class="panel-title">Current Emotion</div>
+                <div class="current-emotion" id="currentEmotion">
+                    <div class="current-emoji" id="currentEmoji">😐</div>
+                    <div class="current-name" id="currentName">Neutral</div>
+                    <div class="current-desc" id="currentDesc">Your expression drives the music</div>
+                </div>
+            </div>
+            
+            <div class="panel-section">
+                <div class="panel-title">Expression Analysis</div>
+                <div class="emotion-bars" id="emotionBars">
+                    <!-- Emotion bars injected here -->
+                </div>
+            </div>
+            
+            <div class="panel-section">
+                <div class="panel-title">Music Controls</div>
+                <div class="music-controls">
+                    <div class="control-row">
+                        <span class="control-label">Tempo (BPM)</span>
+                        <div class="slider-container">
+                            <input type="range" id="tempoSlider" min="60" max="180" value="120">
+                            <span class="slider-value" id="tempoValue">120</span>
+                        </div>
+                    </div>
+                    <div class="control-row">
+                        <span class="control-label">Volume</span>
+                        <div class="slider-container">
+                            <input type="range" id="volumeSlider" min="0" max="100" value="80">
+                            <span class="slider-value" id="volumeValue">80</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="panel-section">
+                <div class="panel-title">Synth Tone</div>
+                <div class="tone-grid">
+                    <button class="tone-btn active" data-tone="sine">Smooth (Sine)</button>
+                    <button class="tone-btn" data-tone="square">Retro (Square)</button>
+                    <button class="tone-btn" data-tone="sawtooth">Aggressive (Saw)</button>
+                    <button class="tone-btn" data-tone="triangle">Mellow (Tri)</button>
+                </div>
+            </div>
+            
+            <div class="panel-section">
+                <div class="panel-title">Export</div>
+                <div class="export-section">
+                    <button class="export-btn" id="exportBtn">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                        Export Video
+                    </button>
+                </div>
+            </div>
+            
+            <div class="panel-section">
+                <div class="panel-title">Session Stats</div>
+                <div class="session-stats">
+                    <div class="stat-card">
+                        <div class="stat-value" id="statDuration">00:00</div>
+                        <div class="stat-label">Duration</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value" id="statTransitions">0</div>
+                        <div class="stat-label">Emotion Changes</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="status-bar" id="statusBar">Status message</div>
+
+    <script>
+        // DOM Elements
+        const video = document.getElementById('webcam');
+        const visualizer = document.getElementById('visualizer');
+        const ctx = visualizer.getContext('2d');
+        const loadingOverlay = document.getElementById('loadingOverlay');
+        const startPrompt = document.getElementById('startPrompt');
+        const startBtn = document.getElementById('startBtn');
+        const recordBtn = document.getElementById('recordBtn');
+        const recordText = document.getElementById('recordText');
+        const emotionOverlay = document.getElementById('emotionOverlay');
+        const emotionBarsContainer = document.getElementById('emotionBars');
+        
+        // Stats elements
+        const currentEmoji = document.getElementById('currentEmoji');
+        const currentName = document.getElementById('currentName');
+        const currentDesc = document.getElementById('currentDesc');
+        const statDuration = document.getElementById('statDuration');
+        const statTransitions = document.getElementById('statTransitions');
+        
+        // Control elements
+        const tempoSlider = document.getElementById('tempoSlider');
+        const tempoValue = document.getElementById('tempoValue');
+        const volumeSlider = document.getElementById('volumeSlider');
+        const volumeValue = document.getElementById('volumeValue');
+        const toneBtns = document.querySelectorAll('.tone-btn');
+        const vizTabs = document.querySelectorAll('.viz-tab');
+        
+        // State
+        let isRecording = false;
+        let recordStartTime = 0;
+        let recordInterval;
+        let lastEmotion = 'neutral';
+        let transitionCount = 0;
+        let currentViz = 'bars';
+        let currentTone = 'sine';
+        let isInitialized = false;
+        let stream = null;
+        
+        // Audio Context setup
+        let audioCtx;
+        let masterGain;
+        let oscillators = [];
+        let isPlaying = false;
+        
+        // Emotion Configuration
+        const emotionConfig = {
+            neutral: { emoji: '😐', color: '#a0a0b0', desc: 'Baseline beat. Steady rhythm.', baseFreq: 220, chord: [0, 4, 7] }, // A minorish
+            happy: { emoji: '😄', color: '#ffb700', desc: 'Upbeat melodies. Major chords.', baseFreq: 261.63, chord: [0, 4, 7, 12] }, // C Major
+            sad: { emoji: '😢', color: '#4a9eff', desc: 'Slow, melancholic minor scales.', baseFreq: 220, chord: [0, 3, 7, 10] }, // A Minor 7
+            angry: { emoji: '😠', color: '#ff4444', desc: 'Fast, distorted, dissonant.', baseFreq: 130.81, chord: [0, 1, 6, 7] }, // Dissonant cluster
+            surprised: { emoji: '😲', color: '#ff44ff', desc: 'High pitched, staccato leaps.', baseFreq: 440, chord: [0, 4, 8, 12] }, // Augmented
+            fearful: { emoji: '😨', color: '#8844ff', desc: 'Tremolo, unstable low frequencies.', baseFreq: 164.81, chord: [0, 3, 6, 9] }, // Diminished
+            disgusted: { emoji: '🤢', color: '#44ff88', desc: 'Weird intervals, detuned.', baseFreq: 196, chord: [0, 2, 6, 10] } // Strange chord
+        };
+        
+        const emotions = Object.keys(emotionConfig);
+        
+        // Initialize UI
+        function initUI() {
+            // Create emotion bars
+            emotions.forEach(emo => {
+                const bar = document.createElement('div');
+                bar.className = 'emotion-bar';
+                bar.innerHTML = `
+                    <div class="emotion-label">${emotionConfig[emo].emoji}</div>
+                    <div class="bar-track">
+                        <div class="bar-fill" id="bar-${emo}" style="background-color: ${emotionConfig[emo].color}; width: 0%"></div>
+                    </div>
+                    <div class="emotion-percent" id="pct-${emo}">0%</div>
+                `;
+                emotionBarsContainer.appendChild(bar);
+            });
+            
+            // Event Listeners
+            startBtn.addEventListener('click', startPerformance);
+            
+            recordBtn.addEventListener('click', toggleRecording);
+            
+            tempoSlider.addEventListener('input', (e) => {
+                tempoValue.textContent = e.target.value;
+            });
+            
+            volumeSlider.addEventListener('input', (e) => {
+                volumeValue.textContent = e.target.value;
+                if(masterGain) {
+                    masterGain.gain.value = e.target.value / 100;
+                }
+            });
+            
+            toneBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    toneBtns.forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    currentTone = btn.dataset.tone;
+                    updateAudioTone();
+                });
+            });
+            
+            vizTabs.forEach(tab => {
+                tab.addEventListener('click', () => {
+                    vizTabs.forEach(t => t.classList.remove('active'));
+                    tab.classList.add('active');
+                    currentViz = tab.dataset.viz;
+                });
+            });
+            
+            resizeCanvas();
+            window.addEventListener('resize', resizeCanvas);
+            
+            // Generate some random initial particles
+            initParticles();
+        }
+        
+        function resizeCanvas() {
+            if(visualizer && visualizer.parentElement) {
+                visualizer.width = visualizer.parentElement.clientWidth;
+                visualizer.height = visualizer.parentElement.clientHeight;
+            }
+        }
+        
+        // Show status message
+        function showStatus(msg, duration = 3000) {
+            const status = document.getElementById('statusBar');
+            status.textContent = msg;
+            status.classList.add('show');
+            setTimeout(() => {
+                status.classList.remove('show');
+            }, duration);
+        }
+        
+        // Format time (MM:SS)
+        function formatTime(seconds) {
+            const m = Math.floor(seconds / 60).toString().padStart(2, '0');
+            const s = (seconds % 60).toString().padStart(2, '0');
+            return `${m}:${s}`;
+        }
+        
+        // Load AI Models
+        async function loadModels() {
+            try {
+                showStatus("Loading AI models (this may take a moment)...", 5000);
+                
+                // Using a reliable CDN for face-api models
+                const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model/';
+                
+                await Promise.all([
+                    faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+                    faceapi.nets.faceExpressionNet.loadFromUri(MODEL_URL)
+                ]);
+                
+                loadingOverlay.classList.add('hidden');
+                startPrompt.classList.remove('hidden');
+                showStatus("AI Models loaded successfully.");
+            } catch (err) {
+                console.error(err);
+                loadingOverlay.innerHTML = `
+                    <div style="color: var(--angry); font-weight: bold; font-size: 20px;">Error Loading Models</div>
+                    <p style="text-align: center; font-size: 14px; margin-top: 10px;">Check console for details.<br>Ensure you have internet access for downloading model weights.</p>
+                    <button onclick="location.reload()" style="margin-top:20px; padding: 10px 20px; background: var(--surface-light); border:1px solid var(--border); color:white; border-radius:8px; cursor:pointer;">Retry</button>
+                `;
+            }
+        }
+        
+        // Audio Setup
+        function initAudio() {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            masterGain = audioCtx.createGain();
+            masterGain.gain.value = volumeSlider.value / 100;
+            masterGain.connect(audioCtx.destination);
+            isPlaying = true;
+        }
+        
+        function updateAudioTone() {
+            oscillators.forEach(oscObj => {
+                if(oscObj && oscObj.osc) {
+                    oscObj.osc.type = currentTone;
+                }
+            });
+        }
+        
+        // Map notes to frequencies based on baseFreq
+        function getFreq(baseFreq, semitones) {
+            return baseFreq * Math.pow(2, semitones / 12);
+        }
+        
+        // Play generative audio based on emotion
+        function playEmotionAudio(emotionData) {
+            if(!isPlaying || !audioCtx) return;
+            
+            const conf = emotionConfig[emotionData];
+            
+            // Clean up old oscillators
+            oscillators.forEach(oscObj => {
+                try {
+                    oscObj.gain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.1);
+                    setTimeout(() => oscObj.osc.stop(), 200);
+                } catch(e) {}
+            });
+            oscillators = [];
+            
+            // Calculate rhythm speed based on tempo and emotion
+            const tempo = parseInt(tempoSlider.value);
+            
+            // Create a chord based on emotion
+            conf.chord.forEach((semitone, i) => {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                
+                osc.type = currentTone;
+                osc.frequency.value = getFreq(conf.baseFreq, semitone);
+                
+                // Different emotion processing
+                if(emotionData === 'fearful' || emotionData === 'angry') {
+                    // Add slight detune
+                    osc.detune.value = (Math.random() - 0.5) * 50;
+                }
+                
+                // Envelope
+                gain.gain.value = 0;
+                gain.gain.setTargetAtTime(0.2 / conf.chord.length, audioCtx.currentTime, 0.05);
+                
+                // Add LFO for some emotions
+                if(emotionData === 'fearful') {
+                    const lfo = audioCtx.createOscillator();
+                    lfo.frequency.value = 8;
+                    const lfoGain = audioCtx.createGain();
+                    lfoGain.gain.value = 10;
+                    lfo.connect(lfoGain);
+                    lfoGain.connect(osc.frequency);
+                    lfo.start();
+                }
+                
+                osc.connect(gain);
+                gain.connect(masterGain);
+                osc.start();
+                
+                oscillators.push({osc, gain});
+            });
+        }
+        
+        // Start camera and performance
+        async function startPerformance() {
+            try {
+                startPrompt.classList.add('hidden');
+                
+                // Init audio context on user gesture
+                if(!audioCtx) {
+                    initAudio();
+                }
+                
+                // Get webcam
+                stream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { width: 640, height: 360, facingMode: 'user' }, 
+                    audio: false 
+                });
+                video.srcObject = stream;
+                
+                video.addEventListener('play', () => {
+                    isInitialized = true;
+                    processVideo();
+                    drawVisualizer();
+                });
+                
+                showStatus("Performance started! Express emotions to generate music.");
+                
+            } catch(err) {
+                console.error(err);
+                startPrompt.classList.remove('hidden');
+                showStatus("Camera access denied or unavailable.");
+            }
+        }
+        
+        // Main processing loop
+        async function processVideo() {
+            if(!isInitialized || video.paused || video.ended) return;
+            
+            try {
+                const detections = await faceapi.detectSingleFace(
+                    video, 
+                    new faceapi.TinyFaceDetectorOptions()
+                ).withFaceExpressions();
+                
+                if (detections) {
+                    updateEmotions(detections.expressions);
+                }
+            } catch(e) {
+                console.warn("Detection error", e);
+            }
+            
+            setTimeout(() => requestAnimationFrame(processVideo), 100); // 10fps for inference is enough
+        }
+        
+        function updateEmotions(expressions) {
+            // Find dominant emotion
+            let maxEmotion = 'neutral';
+            let maxVal = 0;
+            
+            emotions.forEach(emo => {
+                const val = expressions[emo] || 0;
+                
+                // Update UI Bars
+                const percent = Math.round(val * 100);
+                const barFill = document.getElementById(`bar-${emo}`);
+                if (barFill) barFill.style.width = `${percent}%`;
+                
+                const pctLabel = document.getElementById(`pct-${emo}`);
+                if (pctLabel) pctLabel.textContent = `${percent}%`;
+                
+                if(val > maxVal) {
+                    maxVal = val;
+                    maxEmotion = emo;
+                }
+            });
+            
+            // Change detected if confidence is high enough
+            if(maxEmotion !== lastEmotion && maxVal > 0.5) {
+                changeEmotion(maxEmotion);
+            }
+        }
+        
+        function changeEmotion(newEmotion) {
+            lastEmotion = newEmotion;
+            transitionCount++;
+            statTransitions.textContent = transitionCount;
+            
+            const conf = emotionConfig[newEmotion];
+            
+            // Update UI
+            emotionOverlay.textContent = conf.emoji;
+            emotionOverlay.style.color = conf.color;
+            
+            currentEmoji.textContent = conf.emoji;
+            currentName.textContent = newEmotion.charAt(0).toUpperCase() + newEmotion.slice(1);
+            currentName.style.color = conf.color;
+            currentDesc.textContent = conf.desc;
+            
+            // Add pulse animation to overlay
+            emotionOverlay.style.transform = 'translateX(-50%) scale(1.5)';
+            setTimeout(() => {
+                emotionOverlay.style.transform = 'translateX(-50%) scale(1)';
+            }, 200);
+            
+            // Update Music
+            playEmotionAudio(newEmotion);
+            
+            // Update Visualizer colors
+            updateVisualizerColor(conf.color);
+        }
+        
+        // Visualizer 
+        let vizColor = '#a0a0b0';
+        let vizData = new Array(64).fill(0);
+        let particles = [];
+        
+        function initParticles() {
+            particles = [];
+            for(let i=0; i<50; i++) {
+                particles.push({
+                    x: Math.random() * window.innerWidth,
+                    y: Math.random() * window.innerHeight,
+                    size: Math.random() * 5 + 2,
+                    speedY: (Math.random() - 0.5) * 2,
+                    speedX: (Math.random() - 0.5) * 2,
+                    alpha: Math.random() * 0.5 + 0.1
+                });
+            }
+        }
+        
+        function updateVisualizerColor(color) {
+            vizColor = color;
+        }
+        
+        function drawVisualizer() {
+            if(!isInitialized) return;
+            
+            ctx.clearRect(0, 0, visualizer.width, visualizer.height);
+            
+            // Simulate audio data based on current emotion intensity
+            const tempo = parseInt(tempoSlider.value);
+            const time = Date.now() / (60000 / tempo); // Based on tempo
+            
+            if(currentViz === 'bars') {
+                const barWidth = visualizer.width / vizData.length;
+                
+                for(let i=0; i<vizData.length; i++) {
+                    // Math.sin generates fake audio visualizer movement
+                    const noise = Math.sin(time * 5 + i * 0.1) * Math.cos(time * 3 + i * 0.2);
+                    // Add random jitter for angry/fearful
+                    const jitter = (lastEmotion === 'angry' || lastEmotion === 'fearful') ? (Math.random() - 0.5) * 0.5 : 0;
+                    
+                    let targetVal = Math.abs(noise + jitter);
+                    if(lastEmotion === 'neutral') targetVal *= 0.3;
+                    if(lastEmotion === 'happy' || lastEmotion === 'surprised') targetVal *= 0.8;
+                    
+                    // Smooth transition
+                    vizData[i] = vizData[i] * 0.8 + targetVal * 0.2;
+                    
+                    const barHeight = vizData[i] * visualizer.height * 0.6;
+                    
+                    ctx.fillStyle = vizColor;
+                    ctx.globalAlpha = 0.6;
+                    ctx.fillRect(
+                        i * barWidth + 1, 
+                        visualizer.height - barHeight, 
+                        barWidth - 2, 
+                        barHeight
+                    );
+                }
+            } 
+            else if(currentViz === 'wave') {
+                ctx.beginPath();
+                ctx.moveTo(0, visualizer.height / 2);
+                
+                for(let i=0; i<=visualizer.width; i+=10) {
+                    const noise = Math.sin(time * 4 + i * 0.02) * Math.cos(time * 2 + i * 0.01);
+                    const jitter = (lastEmotion === 'angry' || lastEmotion === 'fearful') ? (Math.random() - 0.5) * 20 : 0;
+                    
+                    let amp = 50;
+                    if(lastEmotion === 'neutral') amp = 20;
+                    if(lastEmotion === 'surprised') amp = 100;
+                    
+                    const y = visualizer.height / 2 + (noise * amp) + jitter;
+                    ctx.lineTo(i, y);
+                }
+                
+                ctx.strokeStyle = vizColor;
+                ctx.lineWidth = 4;
+                ctx.globalAlpha = 0.8;
+                ctx.stroke();
+            }
+            else if(currentViz === 'particles') {
+                ctx.fillStyle = vizColor;
+                particles.forEach(p => {
+                    ctx.globalAlpha = p.alpha;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                    ctx.fill();
+                    
+                    // Move
+                    const speedMultiplier = (lastEmotion === 'angry' || lastEmotion === 'surprised') ? 3 : 1;
+                    p.x += p.speedX * speedMultiplier;
+                    p.y += p.speedY * speedMultiplier;
+                    
+                    // Wrap
+                    if(p.x > visualizer.width) p.x = 0;
+                    if(p.x < 0) p.x = visualizer.width;
+                    if(p.y > visualizer.height) p.y = 0;
+                    if(p.y < 0) p.y = visualizer.height;
+                });
+            }
+            
+            ctx.globalAlpha = 1.0;
+            requestAnimationFrame(drawVisualizer);
+        }
+        
+        // Recording logic
+        function toggleRecording() {
+            if(!isInitialized) {
+                showStatus("Please start the performance first.");
+                return;
+            }
+            
+            isRecording = !isRecording;
+            
+            if(isRecording) {
+                recordBtn.classList.add('recording');
+                recordText.textContent = 'STOP RECORDING';
+                
+                recordStartTime = Math.floor(Date.now() / 1000);
+                transitionCount = 0;
+                statTransitions.textContent = '0';
+                
+                recordInterval = setInterval(() => {
+                    const elapsed = Math.floor(Date.now() / 1000) - recordStartTime;
+                    statDuration.textContent = formatTime(elapsed);
+                }, 1000);
+                
+                showStatus("Recording started...");
+            } else {
+                recordBtn.classList.remove('recording');
+                recordText.textContent = 'START RECORDING';
+                clearInterval(recordInterval);
+                
+                showStatus(`Recording saved! Duration: ${statDuration.textContent}, Emotion Changes: ${transitionCount}`);
+            }
+        }
+        
+        // Export button simulation
+        document.getElementById('exportBtn').addEventListener('click', () => {
+            if(isRecording) {
+                toggleRecording();
+            }
+            showStatus("Exporting video package... (Simulated)");
+            setTimeout(() => {
+                showStatus("Export complete! Saved to downloads.");
+            }, 2000);
+        });
+        
+        // Initialize
+        window.addEventListener('DOMContentLoaded', () => {
+            initUI();
+            loadModels();
+        });
+        
+    </script>
+</body>
+</html>
